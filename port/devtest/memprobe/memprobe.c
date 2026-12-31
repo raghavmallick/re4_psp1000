@@ -15,6 +15,7 @@
 #include <malloc.h>
 #include <pspsuspend.h>
 #include <stdio.h>
+#include <string.h>
 
 PSP_MODULE_INFO("RE4 PSP memory probe", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
@@ -35,11 +36,13 @@ static void test_memstick_file(void)
     u8 *buffer = (u8 *)memalign(64, chunk);
     if (!buffer) {
         printf("RE4 probe: memstick=NO_MEMORY\n");
+        pspDebugScreenPrintf("Memory Stick test: NO MEMORY\n");
         return;
     }
     SceUID fd = sceIoOpen(path, PSP_O_RDWR | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     if (fd < 0) {
         printf("RE4 probe: memstick=OPEN_FAILED code=%08x\n", (unsigned)fd);
+        pspDebugScreenPrintf("Memory Stick test: OPEN FAILED\n");
         free(buffer);
         return;
     }
@@ -113,6 +116,10 @@ static void test_memstick_file(void)
     u32 read_kib_s = read_us ? (u32)(((u64)total * 1000000u) / (read_us * 1024u)) : 0;
     printf("RE4 probe: memstick_write=%u KiB/s read=%u KiB/s readback=%s sparse_partial_page=%s\n",
            write_kib_s, read_kib_s, read_ok ? "PASS" : "FAIL", hole_ok ? "PASS" : "FAIL");
+    pspDebugScreenPrintf("Memory Stick write   : %u KiB/s\n", write_kib_s);
+    pspDebugScreenPrintf("Memory Stick read    : %u KiB/s\n", read_kib_s);
+    pspDebugScreenPrintf("File readback        : %s\n", read_ok ? "PASS" : "FAIL");
+    pspDebugScreenPrintf("Sparse/partial page  : %s\n", hole_ok ? "PASS" : "FAIL");
 }
 
 static void report_memory(void)
@@ -150,8 +157,6 @@ static void report_memory(void)
         sceKernelVolatileMemUnlock(0);
     }
 
-    pspDebugScreenPrintf("\nPlease photograph this screen.\n");
-    pspDebugScreenPrintf("Press HOME to exit.\n");
     printf("RE4 probe: free=%u KiB largest=%u KiB alloc=%s eDRAM=%u KiB clock=%u MHz volatile=%08x size=%u KiB\n",
            total_before >> 10, largest_before >> 10, alloc_result ? "PASS" : "FAIL",
            sceGeEdramGetSize() >> 10, scePowerGetCpuClockFrequency(), (unsigned)volatile_result,
@@ -161,6 +166,10 @@ static void report_memory(void)
 int main(void)
 {
     report_memory();
+    test_memstick_file();
+    pspDebugScreenPrintf("\\nPlease photograph this screen.\\n");
+    pspDebugScreenPrintf("Press HOME to exit.\\n");
+
     /* The CI headless smoke test creates this marker on its emulated memory stick.
      * Real PSP installs do not have it, so the measured values stay on screen. */
     SceUID marker = sceIoOpen("ms0:/PSP/GAME/RE4MEM/exitprobe.txt", PSP_O_RDONLY, 0);
