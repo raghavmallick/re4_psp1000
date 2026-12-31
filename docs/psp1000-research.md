@@ -39,7 +39,9 @@ the PSP-1000. It reports:
 - Memory Stick write/read throughput and whether random-offset writes preserve zero-filled holes and partial-page contents.
 
 The program releases the test allocation and volatile-memory lock before displaying
-the final free-memory figure. It does not modify the console or install a plugin.
+the final free-memory figure. It also writes the same measurements and Memory Stick
+I/O results to `PSP/GAME/RE4MEM/probe.txt`, which can be copied from the card after
+running it. It does not modify the console or install a plugin.
 
 ## Optional upper-ARAM spill to Memory Stick
 
@@ -54,6 +56,13 @@ This is deliberately opt-in. It can avoid several MiB of upper-ARAM RAM pages, b
 actual saving depends on which pages the game touches. Memory Stick I/O can increase
 room-transition and event-load times. The audio allocation region stays RAM-backed.
 The log reports disk bytes and elapsed I/O time so the trade-off can be measured.
+
+## PRX image-size experiment
+
+The CI workflow also builds a second code-only profile with `-Os` applied to the
+resident and REL code, then compares its PRX image size and linker memory budget
+against the normal `-O2` build. This is a measurement only: smaller code can cost
+CPU time, so it must not become the default without gameplay frame-time testing.
 
 ## Why the next changes must be measured
 

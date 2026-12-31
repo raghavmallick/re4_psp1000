@@ -33,7 +33,7 @@ ENTRY = ("_prolog", "_epilog", "_unresolved")
 # variable, Em10SetFunc, is kept per module slot and per enemy (prep.py read.cpp / em.cpp / em10.cpp patches).
 SHARED_UNITS = {"em10/em10.cpp"}
 
-COMMON = ["-c", "-O2", "-G0", "-fno-asynchronous-unwind-tables", "-fno-exceptions", "-fno-math-errno", "-ffunction-sections", "-fdata-sections",   # sections: link.py --gc-sections
+COMMON = ["-c", os.environ.get("RE4_MAIN_OPT", "-O2"), "-G0", "-fno-asynchronous-unwind-tables", "-fno-exceptions", "-fno-math-errno", "-ffunction-sections", "-fdata-sections",   # sections: link.py --gc-sections
           # the game has loops that run past their arrays; GCC took that as "never happens" and dropped the exit test
           "-mno-check-zero-division",   # the GameCube does not trap on x / 0, its code relies on it (r50e crashed, 2026-12-25)
           "-fno-aggressive-loop-optimizations",
