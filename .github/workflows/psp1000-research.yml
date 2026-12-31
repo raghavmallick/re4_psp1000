@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: psp1000-research
+  cancel-in-progress: true
+
 jobs:
   baseline:
     runs-on: ubuntu-latest
