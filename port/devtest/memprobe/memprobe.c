@@ -21,6 +21,23 @@ PSP_MODULE_INFO("RE4 PSP memory probe", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(PSP_THREAD_ATTR_USER);
 PSP_MAIN_THREAD_STACK_SIZE_KB(16);
 
+static SceUID probe_log_file = -1;
+
+static void probe_log_write(const char *line)
+{
+    if (probe_log_file < 0 || !line) {
+        return;
+    }
+    u32 length = (u32)strlen(line), done = 0;
+    while (done < length) {
+        int n = sceIoWrite(probe_log_file, line + done, length - done);
+        if (n <= 0) {
+            break;
+        }
+        done += (u32)n;
+    }
+}
+
 static u8 test_pattern(u32 offset)
 {
     return (u8)((offset * 37u) ^ (offset >> 8) ^ 0x5Au);
@@ -37,12 +54,18 @@ static void test_memstick_file(void)
     if (!buffer) {
         printf("RE4 probe: memstick=NO_MEMORY\n");
         pspDebugScreenPrintf("Memory Stick test: NO MEMORY\n");
+        probe_log_write("memstick=NO_MEMORY\n");
         return;
     }
     SceUID fd = sceIoOpen(path, PSP_O_RDWR | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     if (fd < 0) {
         printf("RE4 probe: memstick=OPEN_FAILED code=%08x\n", (unsigned)fd);
         pspDebugScreenPrintf("Memory Stick test: OPEN FAILED\n");
+        {
+            char line[80];
+            snprintf(line, sizeof line, "memstick=OPEN_FAILED code=%08x\n", (unsigned)fd);
+            probe_log_write(line);
+        }
         free(buffer);
         return;
     }
@@ -116,6 +139,12 @@ static void test_memstick_file(void)
     u32 read_kib_s = read_us ? (u32)(((u64)total * 1000000u) / (read_us * 1024u)) : 0;
     printf("RE4 probe: memstick_write=%u KiB/s read=%u KiB/s readback=%s sparse_partial_page=%s\n",
            (unsigned)write_kib_s, (unsigned)read_kib_s, read_ok ? "PASS" : "FAIL", hole_ok ? "PASS" : "FAIL");
+    {
+        char line[160];
+        snprintf(line, sizeof line, "memstick_write=%u KiB/s read=%u KiB/s readback=%s sparse_partial_page=%s\n",
+                 (unsigned)write_kib_s, (unsigned)read_kib_s, read_ok ? "PASS" : "FAIL", hole_ok ? "PASS" : "FAIL");
+        probe_log_write(line);
+    }
     pspDebugScreenPrintf("Memory Stick write   : %u KiB/s\n", (unsigned)write_kib_s);
     pspDebugScreenPrintf("Memory Stick read    : %u KiB/s\n", (unsigned)read_kib_s);
     pspDebugScreenPrintf("File readback        : %s\n", read_ok ? "PASS" : "FAIL");
@@ -161,10 +190,19 @@ static void report_memory(void)
            total_before >> 10, largest_before >> 10, alloc_result ? "PASS" : "FAIL",
            sceGeEdramGetSize() >> 10, scePowerGetCpuClockFrequency(), (unsigned)volatile_result,
            volatile_result == 0 ? (unsigned)volatile_size >> 10 : 0);
+    {
+        char line[256];
+        snprintf(line, sizeof line, "free=%u KiB largest=%u KiB alloc=%s eDRAM=%u KiB clock=%u MHz volatile=%08x size=%u KiB\n",
+                 (unsigned)(total_before >> 10), (unsigned)(largest_before >> 10), alloc_result ? "PASS" : "FAIL",
+                 (unsigned)(sceGeEdramGetSize() >> 10), (unsigned)scePowerGetCpuClockFrequency(),
+                 (unsigned)volatile_result, volatile_result == 0 ? (unsigned)volatile_size >> 10 : 0);
+        probe_log_write(line);
+    }
 }
 
 int main(void)
 {
+    probe_log_file = sceIoOpen("ms0:/PSP/GAME/RE4MEM/probe.txt", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     report_memory();
     test_memstick_file();
     pspDebugScreenPrintf("\nPlease photograph this screen.\n");
