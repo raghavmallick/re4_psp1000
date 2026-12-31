@@ -1,0 +1,76 @@
+name: PSP-1000 research baseline
+
+on:
+  push:
+    branches: [psp1000-research]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    container: pspdev/pspdev:latest
+    steps:
+      - name: Install build and test tools
+        run: apk add --no-cache bash git make python3 py3-numpy py3-scipy zip
+
+      - uses: actions/checkout@v4
+
+      - name: Record baseline revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/research
+          printf 'commit=%s\nbranch=%s\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" > build/research/revision.txt
+          {
+            echo '--- source memory settings ---'
+            grep -nE 'RE4_LATE_KB|late_alloc\(|RE4_HEAP_KB|RUNTIME_KB|PSP_LARGE_MEMORY' \
+              port/glue/os.c port/pspsys/heap_kb.h port/tools/link.py
+          } > build/research/memory-inputs.txt
+
+      - name: Compile the game and link the PSP executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 port/tools/build.py -j "$(nproc)"
+          python3 port/tools/link.py 2>&1 | tee build/research/link.log
+          psp-size build/link/re4.elf | tee build/research/psp-size.txt
+          cp build/link/stub/stub_cfg.h build/research/
+
+      - name: Run source checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m compileall -q port/tools
+          bash -n build.sh
+          python3 port/tools/checks/check_glue_guards.py
+          python3 port/tools/checks/check_skin_packets.py
+          python3 port/tools/checks/test_pair_t8.py
+          python3 port/tools/checks/test_unindex_rigid.py
+
+      - name: Build PSP hardware diagnostic PRXs
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C port/devtest/edram4
+          make -C port/devtest/mefw
+
+      - name: Package code-only baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="psp1000-research-${GITHUB_SHA::7}"
+          port/tools/release.sh "$V"
+          sha256sum "build/release/re4-psp-$V.zip" > build/research/SHA256SUMS
+          echo "Built code-only package: build/release/re4-psp-$V.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: re4-psp1000-baseline-${{ github.sha }}
+          path: |
+            build/release/re4-psp-psp1000-research-*.zip
+            build/research/*
+          if-no-files-found: error
+          retention-days: 30
