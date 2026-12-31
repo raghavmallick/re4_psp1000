@@ -14,7 +14,7 @@ jobs:
     container: pspdev/pspdev:latest
     steps:
       - name: Install build and test tools
-        run: apk add --no-cache bash git make python3 py3-numpy py3-scipy zip
+        run: apk add --no-cache bash git make build-base python3 py3-numpy py3-scipy zip
 
       - uses: actions/checkout@v4
 
@@ -56,6 +56,7 @@ jobs:
           set -euo pipefail
           make -C port/devtest/edram4
           make -C port/devtest/mefw
+          make -C port/devtest/memprobe
 
       - name: Package code-only baseline
         shell: bash
@@ -71,6 +72,7 @@ jobs:
           name: re4-psp1000-baseline-${{ github.sha }}
           path: |
             build/release/re4-psp-psp1000-research-*.zip
+            port/devtest/memprobe/EBOOT.PBP
             build/research/*
           if-no-files-found: error
           retention-days: 30
