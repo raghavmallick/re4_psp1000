@@ -11,6 +11,7 @@
 #include <pspge.h>
 #include <psppower.h>
 #include <pspsysmem.h>
+#include <pspiofilemgr.h>
 #include <pspsuspend.h>
 #include <stdio.h>
 
@@ -55,11 +56,24 @@ static void report_memory(void)
 
     pspDebugScreenPrintf("\nPlease photograph this screen.\n");
     pspDebugScreenPrintf("Press HOME to exit.\n");
+    printf("RE4 probe: free=%u KiB largest=%u KiB alloc=%s eDRAM=%u KiB clock=%u MHz volatile=%08x size=%u KiB\n",
+           total_before >> 10, largest_before >> 10, alloc_result ? "PASS" : "FAIL",
+           sceGeEdramGetSize() >> 10, scePowerGetCpuClockFrequency(), (unsigned)volatile_result,
+           volatile_result == 0 ? (unsigned)volatile_size >> 10 : 0);
 }
 
 int main(void)
 {
     report_memory();
+    /* The CI headless smoke test creates this marker on its emulated memory stick.
+     * Real PSP installs do not have it, so the measured values stay on screen. */
+    SceUID marker = sceIoOpen("ms0:/PSP/GAME/RE4MEM/exitprobe.txt", PSP_O_RDONLY, 0);
+    if (marker >= 0) {
+        sceIoClose(marker);
+        printf("RE4 probe: headless exit marker found\n");
+        sceKernelExitGame();
+        return 0;
+    }
     for (;;) {
         sceKernelDelayThread(1000000);
     }
