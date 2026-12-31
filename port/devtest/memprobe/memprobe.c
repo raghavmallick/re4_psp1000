@@ -116,8 +116,8 @@ static void test_memstick_file(void)
     u32 read_kib_s = read_us ? (u32)(((u64)total * 1000000u) / (read_us * 1024u)) : 0;
     printf("RE4 probe: memstick_write=%u KiB/s read=%u KiB/s readback=%s sparse_partial_page=%s\n",
            (unsigned)write_kib_s, (unsigned)read_kib_s, read_ok ? "PASS" : "FAIL", hole_ok ? "PASS" : "FAIL");
-    pspDebugScreenPrintf("Memory Stick write   : %u KiB/s\n", write_kib_s);
-    pspDebugScreenPrintf("Memory Stick read    : %u KiB/s\n", read_kib_s);
+    pspDebugScreenPrintf("Memory Stick write   : %u KiB/s\n", (unsigned)write_kib_s);
+    pspDebugScreenPrintf("Memory Stick read    : %u KiB/s\n", (unsigned)read_kib_s);
     pspDebugScreenPrintf("File readback        : %s\n", read_ok ? "PASS" : "FAIL");
     pspDebugScreenPrintf("Sparse/partial page  : %s\n", hole_ok ? "PASS" : "FAIL");
 }
