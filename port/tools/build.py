@@ -118,7 +118,7 @@ def me_pose():
     objs = []
     for u in ME_POSE_UNITS:
         o = os.path.join(d, u.replace("/", "__").rsplit(".", 1)[0] + ".o")
-        e = compile_one((u, o, ["-DRE4_ME_POSE=1", "-fno-jump-tables", "-fno-tree-loop-distribute-patterns"]))
+        e = compile_one((u, o, ["-DRE4_ME_POSE=1", os.environ.get("RE4_ME_POSE_OPT", "-O2"), "-fno-jump-tables", "-fno-tree-loop-distribute-patterns"]))
         if e:
             sys.exit("build: me_pose: " + e)
         s = o[:-2] + ".s.o"     # no static constructors: the copy must not construct the game's globals again

@@ -73,13 +73,13 @@ jobs:
           sha256sum "build/release/re4-psp-$V.zip" > build/research/SHA256SUMS
           echo "Built code-only package: build/release/re4-psp-$V.zip"
 
-      - name: Build all-size-optimized code for image-size comparison
+      - name: Build -Os size profile (Media Engine pose kernels stay at -O2)
         shell: bash
         run: |
           set -euo pipefail
           cp build/research/psp-size.txt build/research/psp-size-O2.txt
           cp build/link/stub/stub_cfg.h build/research/stub_cfg-O2.h
-          RE4_MAIN_OPT=-Os RE4_MOD_O2=none python3 port/tools/build.py --clean -j "$(nproc)"
+          RE4_MAIN_OPT=-Os RE4_MOD_O2=none RE4_GLUE_OPT=-Os python3 port/tools/build.py --clean -j "$(nproc)"
           python3 port/tools/link.py 2>&1 | tee build/research/link-Os.log
           psp-size build/link/re4.elf | tee build/research/psp-size-Os.txt
           cp build/link/stub/stub_cfg.h build/research/stub_cfg-Os.h

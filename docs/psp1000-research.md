@@ -60,9 +60,12 @@ The log reports disk bytes and elapsed I/O time so the trade-off can be measured
 ## PRX image-size experiment
 
 The CI workflow also builds a second code-only profile with `-Os` applied to the
-resident and REL code, then compares its PRX image size and linker memory budget
-against the normal `-O2` build. This is a measurement only: smaller code can cost
-CPU time, so it must not become the default without gameplay frame-time testing.
+game, REL modules and PSP glue, then compares its PRX image size and linker memory
+budget against the normal `-O2` build. The separate Media Engine pose kernel remains
+at `-O2`: with `-Os`, GCC transformed its `memset` into an external call that the
+Media Engine cannot execute, and the build's safety check rejected it. This is a
+measurement only: smaller code can cost CPU time, so it must not become the default
+without gameplay frame-time testing.
 
 ## Why the next changes must be measured
 
