@@ -78,6 +78,44 @@ jobs:
           path: |
             build/release/re4-psp-psp1000-research-*.zip
             port/devtest/memprobe/EBOOT.PBP
+            port/devtest/memprobe/memprobe.elf
             build/research/*
           if-no-files-found: error
           retention-days: 30
+
+  ppsspp-smoke:
+    needs: baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: re4-psp1000-baseline-${{ github.sha }}
+          path: artifact
+
+      - name: Download PPSSPP 2.0.2 headless AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          wget -qO PPSSPP.AppImage https://github.com/hrydgard/ppsspp/releases/download/v2.0.2/PPSSPP-v2.0.2-anylinux-x86_64.AppImage
+          chmod +x PPSSPP.AppImage
+          ./PPSSPP.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/usr/bin/PPSSPPHeadless
+
+      - name: Boot the PSP memory probe in PPSSPP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p memstick/PSP/GAME/RE4MEM
+          touch memstick/PSP/GAME/RE4MEM/exitprobe.txt
+          test -f artifact/port/devtest/memprobe/memprobe.elf
+          set +e
+          squashfs-root/usr/bin/PPSSPPHeadless --graphics=software --timeout=15 \
+            --memstick="$PWD/memstick" "$PWD/artifact/port/devtest/memprobe/memprobe.elf" \
+            2>&1 | tee ppsspp-memory-probe.log
+          result=${PIPESTATUS[0]}
+          set -e
+          if [ "$result" -ne 0 ]; then
+            echo "PPSSPPHeadless exited with $result"
+          fi
+          grep -F "RE4 probe: headless exit marker found" ppsspp-memory-probe.log
+          grep -F "RE4 probe: free=" ppsspp-memory-probe.log
