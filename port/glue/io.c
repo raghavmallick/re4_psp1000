@@ -1,6 +1,7 @@
 /* io.c - VI (vblank), PAD (PSP controls), ARAM (a RAM buffer), scripted input (input.txt), title and debug
  * switches. */
 #include <pspkernel.h>
+#include <pspthreadman.h>
 #include <pspsuspend.h>
 #include <pspiofilemgr.h>
 #include <psprtc.h>
@@ -526,7 +527,117 @@ void glue_volatile_release(void)
 #define ARAM_PAGE (1u << 16)
 #define ARAM_CHUNK (4 * ARAM_PAGE)      /* taken from the partition or the C heap at once */
 #define PARTITION_RESERVE (1024 * 1024) /* stays free for thread stacks, the movie modules and the save screen */
+/* The audio allocator uses the lower 7 MB. General data/swap ARAM starts at 8 MB (snd.cpp/datactrl.cpp).
+ * aramdisk.txt opts the upper half into a file-backed store: it is cold data moved during room transitions, not the
+ * audio ring. This preserves the 16 MB ARAM address space while avoiding RAM pages for those addresses. */
+#define ARAM_DISK_BASE (8u << 20)
 static u8 *aram_page[ARAM_SIZE / ARAM_PAGE];
+static u8 aram_page_kind[ARAM_SIZE / ARAM_PAGE]; /* 0 = zero, 1 = RAM page, 2 = Memory Stick page */
+static SceUID aram_disk_fd = -1;
+static SceLwMutexWorkarea aram_disk_mutex;
+static int aram_disk_mutex_ready, aram_disk_initialized;
+static char aram_disk_path[160];
+static u32 aram_disk_read_bytes, aram_disk_write_bytes, aram_disk_read_us, aram_disk_write_us;
+
+void glue_aram_init(void)
+{
+    if (aram_disk_initialized++) {
+        return;
+    }
+    if (!glue_switch_present("aramdisk.txt")) {
+        return;
+    }
+    int r = sceKernelCreateLwMutex(&aram_disk_mutex, "re4_aramdisk", PSP_LW_MUTEX_ATTR_RECURSIVE, 0, 0);
+    if (r < 0) {
+        glue_log("ARAM: disk backing disabled, mutex create failed %08x\n", (unsigned)r);
+        return;
+    }
+    aram_disk_mutex_ready = 1;
+    snprintf(aram_disk_path, sizeof aram_disk_path, "%saram.swap", glue_root);
+    aram_disk_fd = sceIoOpen(aram_disk_path, PSP_O_RDWR | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (aram_disk_fd < 0) {
+        glue_log("ARAM: disk backing disabled, cannot open %s: %08x\n", aram_disk_path,
+                 (unsigned)aram_disk_fd);
+        return;
+    }
+    glue_log("ARAM: Memory Stick backing enabled for %u-%u MB (%s)\n", ARAM_DISK_BASE >> 20,
+             ARAM_SIZE >> 20, aram_disk_path);
+}
+
+void glue_aram_close(void)
+{
+    if (aram_disk_fd >= 0) {
+        sceIoClose(aram_disk_fd);
+        aram_disk_fd = -1;
+        sceIoRemove(aram_disk_path);
+    }
+}
+
+static void aram_disk_read(u32 offset, u8 *dst, u32 size)
+{
+    int failed = 0;
+    u32 t0 = sceKernelGetSystemTimeLow();
+    if (aram_disk_mutex_ready) {
+        sceKernelLockLwMutex(&aram_disk_mutex, 1, 0);
+    }
+    if (sceIoLseek32(aram_disk_fd, (int)offset, PSP_SEEK_SET) != (int)offset) {
+        failed = 1;
+    } else {
+        u32 done = 0;
+        while (done < size) {
+            int n = sceIoRead(aram_disk_fd, dst + done, size - done);
+            if (n < 0) {
+                failed = 1;
+                break;
+            }
+            if (!n) {
+                break; /* unwritten file holes are zero-filled, like a never-written ARAM page */
+            }
+            done += (u32)n;
+        }
+        if (done < size) {
+            memset(dst + done, 0, size - done);
+        }
+    }
+    if (aram_disk_mutex_ready) {
+        sceKernelUnlockLwMutex(&aram_disk_mutex, 1);
+    }
+    aram_disk_read_us += sceKernelGetSystemTimeLow() - t0;
+    aram_disk_read_bytes += size;
+    if (failed) {
+        glue_fatal("ARAM: Memory Stick read failed at %08x (%u bytes)\n", offset, size);
+    }
+}
+
+static void aram_disk_write(u32 offset, const u8 *src, u32 size)
+{
+    int failed = 0;
+    u32 t0 = sceKernelGetSystemTimeLow();
+    if (aram_disk_mutex_ready) {
+        sceKernelLockLwMutex(&aram_disk_mutex, 1, 0);
+    }
+    if (sceIoLseek32(aram_disk_fd, (int)offset, PSP_SEEK_SET) != (int)offset) {
+        failed = 1;
+    } else {
+        u32 done = 0;
+        while (done < size) {
+            int n = sceIoWrite(aram_disk_fd, src + done, size - done);
+            if (n <= 0) {
+                failed = 1;
+                break;
+            }
+            done += (u32)n;
+        }
+    }
+    if (aram_disk_mutex_ready) {
+        sceKernelUnlockLwMutex(&aram_disk_mutex, 1);
+    }
+    aram_disk_write_us += sceKernelGetSystemTimeLow() - t0;
+    aram_disk_write_bytes += size;
+    if (failed) {
+        glue_fatal("ARAM: Memory Stick write failed at %08x (%u bytes)\n", offset, size);
+    }
+}
 static int is_zero(const u8 *b, u32 n)
 {
     while (n && ((u32)b & 3)) {
@@ -550,27 +661,35 @@ static int is_zero(const u8 *b, u32 n)
 /* memmap.c: the pages held, one line per MB ('#' data, 'z' only zeros, '.' none) */
 void glue_aram_usage(void)
 {
-    u32 data = 0, held = 0;
+    u32 data = 0, ram = 0, disk = 0;
     for (u32 mb = 0; mb < ARAM_SIZE >> 20; mb++) {
         char map[17] = {0};
         int any = 0;
         for (u32 k = 0; k < 16; k++) {
-            const u8 *page = aram_page[mb * 16 + k];
-            map[k] = page ? 'z' : '.';
-            for (u32 o = 0; page && o < ARAM_PAGE; o += 4096) {
-                if (!is_zero(page + o, 4096)) {
-                    map[k] = '#';
-                    data += 4;
+            u32 i = mb * 16 + k;
+            const u8 *page = aram_page[i];
+            u8 kind = aram_page_kind[i];
+            map[k] = kind == 2 ? 's' : kind == 1 ? 'z' : '.';
+            if (kind == 1) {
+                ram++;
+                for (u32 o = 0; o < ARAM_PAGE; o += 4096) {
+                    if (!is_zero(page + o, 4096)) {
+                        map[k] = '#';
+                        data += 4;
+                    }
                 }
+            } else if (kind == 2) {
+                disk++;
             }
-            any |= page != 0;
-            held += page != 0;
+            any |= kind != 0;
         }
         if (any) {
             glue_log("  ARAM MB %2u %s\n", mb, map);
         }
     }
-    glue_log("  ARAM: %u KB held, %u KB non-zero\n", held * (ARAM_PAGE >> 10), data);
+    glue_log("  ARAM: RAM %u KB, Memory Stick %u KB, non-zero RAM sample %u KB; disk read %u KB/%u ms, write %u KB/%u ms\n",
+             ram * (ARAM_PAGE >> 10), disk * (ARAM_PAGE >> 10), data, aram_disk_read_bytes >> 10,
+             aram_disk_read_us / 1000, aram_disk_write_bytes >> 10, aram_disk_write_us / 1000);
 }
 static u32 aram_top = ARAM_BASE;
 /* the next page: the 4 MB volatile partition first (outside the user partition), then the user partition down to the
@@ -625,20 +744,36 @@ static void aram_copy(u32 a, u8 *m, u32 len, int to_aram)
 {
     while (len) {
         u32 at = a % ARAM_PAGE, n = ARAM_PAGE - at < len ? ARAM_PAGE - at : len;
-        u8 **page = &aram_page[a / ARAM_PAGE];
-        if (to_aram && !*page && !is_zero(m, n)) {
-            *page = aram_new_page();
-            sceKernelDcacheWritebackRange(*page, ARAM_PAGE); /* the ME mixer reads RAM (snd.c) */
+        u32 index = a / ARAM_PAGE;
+        u8 **page = &aram_page[index];
+        u8 kind = aram_page_kind[index];
+        if (to_aram && !kind && !is_zero(m, n)) {
+            if (aram_disk_fd >= 0 && a >= ARAM_DISK_BASE) {
+                kind = aram_page_kind[index] = 2;
+            } else {
+                *page = aram_new_page();
+                kind = aram_page_kind[index] = 1;
+                sceKernelDcacheWritebackRange(*page, ARAM_PAGE); /* the ME mixer reads RAM (snd.c) */
+            }
         }
-        if (!*page) {
+        if (kind == 0) {
             if (!to_aram) {
                 memset(m, 0, n);
             }
-        } else if (to_aram) {
-            memcpy(*page + at, m, n);
-            sceKernelDcacheWritebackRange(*page + at, n);
-        } else {
-            memcpy(m, *page + at, n);
+        } else if (kind == 1) {
+            if (to_aram) {
+                memcpy(*page + at, m, n);
+                sceKernelDcacheWritebackRange(*page + at, n);
+            } else {
+                memcpy(m, *page + at, n);
+            }
+        } else { /* file-backed, upper ARAM pages only */
+            u32 offset = index * ARAM_PAGE + at;
+            if (to_aram) {
+                aram_disk_write(offset, m, n);
+            } else {
+                aram_disk_read(offset, m, n);
+            }
         }
         a += n;
         m += n;
