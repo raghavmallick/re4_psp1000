@@ -124,6 +124,8 @@ jobs:
           fi
           grep -F "RE4 probe: headless exit marker found" ppsspp-memory-probe.log
           grep -F "RE4 probe: free=" ppsspp-memory-probe.log
+          grep -F "readback=PASS" ppsspp-memory-probe.log
+          grep -F "sparse_partial_page=PASS" ppsspp-memory-probe.log
           FREE_KB="$(grep -oE 'free=[0-9]+' ppsspp-memory-probe.log | head -n1 | cut -d= -f2)"
           test -n "$FREE_KB" && test "$FREE_KB" -lt 30000
           echo "PPSSPP PSP-1000 partition: $FREE_KB KiB free"
