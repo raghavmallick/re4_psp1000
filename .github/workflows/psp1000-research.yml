@@ -126,9 +126,9 @@ jobs:
           if [ "$result" -ne 0 ]; then
             echo "PPSSPPHeadless exited with $result"
           fi
-          grep -F "RE4 probe: headless exit marker found" ppsspp-memory-probe.log
           test -f memstick/PSP/GAME/RE4MEM/probe.txt
           cat memstick/PSP/GAME/RE4MEM/probe.txt
+          grep -F "probe complete" memstick/PSP/GAME/RE4MEM/probe.txt
           grep -F "free=" memstick/PSP/GAME/RE4MEM/probe.txt
           grep -F "readback=PASS" memstick/PSP/GAME/RE4MEM/probe.txt
           grep -F "sparse_partial_page=PASS" memstick/PSP/GAME/RE4MEM/probe.txt
