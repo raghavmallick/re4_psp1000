@@ -102,7 +102,7 @@ jobs:
           ./PPSSPP.AppImage --appimage-extract >/dev/null
           HEADLESS="$(find squashfs-root -type f -name PPSSPPHeadless -print -quit)"
           test -n "$HEADLESS" && test -x "$HEADLESS"
-          printf '%s\n' "$HEADLESS" > ppsspp-headless-path.txt
+          echo "Found PPSSPPHeadless: $HEADLESS"
 
       - name: Boot the PSP memory probe in PPSSPP
         shell: bash
@@ -113,7 +113,10 @@ jobs:
           printf '[SystemParam]\nPSPModel = 0\n' > psp1000.ini
           test -f artifact/port/devtest/memprobe/memprobe.elf
           set +e
-          HEADLESS="$(cat ppsspp-headless-path.txt)"
+          HEADLESS="$(find squashfs-root -type f -name PPSSPPHeadless -print -quit)"
+          test -n "$HEADLESS" && test -x "$HEADLESS"
+          export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib:$PWD/squashfs-root/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          echo "Launching PPSSPPHeadless: $HEADLESS"
           "$HEADLESS" --graphics=software --timeout=15 \
             --appendconfig="$PWD/psp1000.ini" --memstick="$PWD/memstick" \
             "$PWD/artifact/port/devtest/memprobe/memprobe.elf" \
