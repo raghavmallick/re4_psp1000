@@ -206,7 +206,12 @@ int main(void)
     report_memory();
     test_memstick_file();
     pspDebugScreenPrintf("\nPlease photograph this screen.\n");
-    pspDebugScreenPrintf("Press HOME to exit.\\n");
+    pspDebugScreenPrintf("Press HOME to exit.\n");
+    probe_log_write("probe complete\\n");
+    if (probe_log_file >= 0) {
+        sceIoClose(probe_log_file);
+        probe_log_file = -1;
+    }
 
     /* The CI headless smoke test creates this marker on its emulated memory stick.
      * Real PSP installs do not have it, so the measured values stay on screen. */
