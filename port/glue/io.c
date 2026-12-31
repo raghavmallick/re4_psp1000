@@ -567,6 +567,8 @@ void glue_aram_init(void)
 void glue_aram_close(void)
 {
     if (aram_disk_fd >= 0) {
+        glue_log("ARAM: disk I/O read %u KB/%u ms, write %u KB/%u ms\n", aram_disk_read_bytes >> 10,
+                 aram_disk_read_us / 1000, aram_disk_write_bytes >> 10, aram_disk_write_us / 1000);
         sceIoClose(aram_disk_fd);
         aram_disk_fd = -1;
         sceIoRemove(aram_disk_path);
