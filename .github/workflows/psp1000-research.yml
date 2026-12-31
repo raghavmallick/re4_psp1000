@@ -99,7 +99,9 @@ jobs:
           wget -qO PPSSPP.AppImage https://github.com/hrydgard/ppsspp/releases/download/v2.0.2/PPSSPP-v2.0.2-anylinux-x86_64.AppImage
           chmod +x PPSSPP.AppImage
           ./PPSSPP.AppImage --appimage-extract >/dev/null
-          test -x squashfs-root/usr/bin/PPSSPPHeadless
+          HEADLESS="$(find squashfs-root -type f -name PPSSPPHeadless -print -quit)"
+          test -n "$HEADLESS" && test -x "$HEADLESS"
+          printf '%s\n' "$HEADLESS" > ppsspp-headless-path.txt
 
       - name: Boot the PSP memory probe in PPSSPP
         shell: bash
@@ -110,7 +112,8 @@ jobs:
           printf '[SystemParam]\nPSPModel = 0\n' > psp1000.ini
           test -f artifact/port/devtest/memprobe/memprobe.elf
           set +e
-          squashfs-root/usr/bin/PPSSPPHeadless --graphics=software --timeout=15 \
+          HEADLESS="$(cat ppsspp-headless-path.txt)"
+          "$HEADLESS" --graphics=software --timeout=15 \
             --appendconfig="$PWD/psp1000.ini" --memstick="$PWD/memstick" \
             "$PWD/artifact/port/devtest/memprobe/memprobe.elf" \
             2>&1 | tee ppsspp-memory-probe.log
@@ -121,3 +124,6 @@ jobs:
           fi
           grep -F "RE4 probe: headless exit marker found" ppsspp-memory-probe.log
           grep -F "RE4 probe: free=" ppsspp-memory-probe.log
+          FREE_KB="$(grep -oE 'free=[0-9]+' ppsspp-memory-probe.log | head -n1 | cut -d= -f2)"
+          test -n "$FREE_KB" && test "$FREE_KB" -lt 30000
+          echo "PPSSPP PSP-1000 partition: $FREE_KB KiB free"
