@@ -107,10 +107,15 @@ jobs:
           set -euo pipefail
           mkdir -p memstick/PSP/GAME/RE4MEM
           touch memstick/PSP/GAME/RE4MEM/exitprobe.txt
+          cat > psp1000.ini <<'EOF'
+[SystemParam]
+PSPModel = 0
+EOF
           test -f artifact/port/devtest/memprobe/memprobe.elf
           set +e
           squashfs-root/usr/bin/PPSSPPHeadless --graphics=software --timeout=15 \
-            --memstick="$PWD/memstick" "$PWD/artifact/port/devtest/memprobe/memprobe.elf" \
+            --appendconfig="$PWD/psp1000.ini" --memstick="$PWD/memstick" \
+            "$PWD/artifact/port/devtest/memprobe/memprobe.elf" \
             2>&1 | tee ppsspp-memory-probe.log
           result=${PIPESTATUS[0]}
           set -e
