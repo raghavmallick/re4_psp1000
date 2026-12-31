@@ -35,7 +35,7 @@ the PSP-1000. It reports:
 - GE eDRAM size;
 - CPU clock;
 - whether the volatile memory partition can be locked and its size;
-- whether the reported largest free block can actually be allocated.
+- whether the reported largest free block can actually be allocated;\n- Memory Stick write/read throughput and whether random-offset writes preserve zero-filled holes and partial-page contents.
 
 The program releases the test allocation and volatile-memory lock before displaying
 the final free-memory figure. It does not modify the console or install a plugin.
