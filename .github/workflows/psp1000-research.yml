@@ -88,18 +88,18 @@ jobs:
           from pathlib import Path
           def values(path):
               text = Path(path).read_text()
-              image = int(re.search(r"#define IMAGE_KB (\\d+)", text).group(1))
-              required = int(re.search(r"#define REQUIRED_KB (\\d+)", text).group(1))
+              image = int(re.search(r"#define IMAGE_KB (\d+)", text).group(1))
+              required = int(re.search(r"#define REQUIRED_KB (\d+)", text).group(1))
               return image, required
           o2 = values("build/research/stub_cfg-O2.h")
           size = values("build/research/stub_cfg-Os.h")
           delta = o2[0] - size[0]
           pct = 100.0 * delta / o2[0] if o2[0] else 0.0
           report = (
-              f"O2 image: {o2[0]} KiB; total linker requirement: {o2[1]} KiB\\n"
-              f"Os image: {size[0]} KiB; total linker requirement: {size[1]} KiB\\n"
-              f"image reduction: {delta} KiB ({pct:.1f}%)\\n"
-              "Note: -Os is a code-size experiment, not automatically a performance-safe release profile.\\n"
+              f"O2 image: {o2[0]} KiB; total linker requirement: {o2[1]} KiB\n"
+              f"Os image: {size[0]} KiB; total linker requirement: {size[1]} KiB\n"
+              f"image reduction: {delta} KiB ({pct:.1f}%)\n"
+              "Note: -Os is a code-size experiment, not automatically a performance-safe release profile.\n"
           )
           Path("build/research/size-comparison.txt").write_text(report)
           print(report, end="")
