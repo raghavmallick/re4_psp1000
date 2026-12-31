@@ -21,7 +21,7 @@ The upstream code uses a 64 MB PSP memory profile and currently reserves:
 | PRX image | measured by the linker at build time |
 
 The source currently defines RE4_LATE_KB=22956; the individually listed allocations
-are 22,864 KiB. The remaining 92 KiB is allocation accounting/alignment headroom.
+are 22,864 KiB. There is a 92 KiB difference between that declared budget and the sum of the individually listed allocations; its origin has not yet been resolved, so the conservative declared figure is retained.
 The resulting requirement is well beyond the PSP-1000's 32 MB physical RAM. The
 problem is not solved by changing only PSP_LARGE_MEMORY.
 
