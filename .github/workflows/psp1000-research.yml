@@ -62,6 +62,7 @@ jobs:
           make -C port/devtest/edram4
           make -C port/devtest/mefw
           make -C port/devtest/memprobe
+          cp port/devtest/edram4/edram4.prx port/devtest/mefw/mefw.prx build/
 
       - name: Package code-only baseline
         shell: bash
