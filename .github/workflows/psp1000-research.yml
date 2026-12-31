@@ -41,6 +41,7 @@ jobs:
           python3 port/tools/build.py -j "$(nproc)"
           python3 port/tools/link.py 2>&1 | tee build/research/link.log
           psp-size build/link/re4.elf | tee build/research/psp-size.txt
+          psp-nm -S --size-sort --radix=d build/link/re4.elf | tail -n 120 > build/research/largest-symbols.txt
           cp build/link/stub/stub_cfg.h build/research/
 
       - name: Run source checks
