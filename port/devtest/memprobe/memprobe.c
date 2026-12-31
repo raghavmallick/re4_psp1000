@@ -167,7 +167,7 @@ int main(void)
 {
     report_memory();
     test_memstick_file();
-    pspDebugScreenPrintf("\\nPlease photograph this screen.\\n");
+    pspDebugScreenPrintf("\nPlease photograph this screen.\n");
     pspDebugScreenPrintf("Press HOME to exit.\\n");
 
     /* The CI headless smoke test creates this marker on its emulated memory stick.
