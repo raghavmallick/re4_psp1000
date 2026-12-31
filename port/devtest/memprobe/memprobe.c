@@ -207,7 +207,7 @@ int main(void)
     test_memstick_file();
     pspDebugScreenPrintf("\nPlease photograph this screen.\n");
     pspDebugScreenPrintf("Press HOME to exit.\n");
-    probe_log_write("probe complete\\n");
+    probe_log_write("probe complete\n");
     if (probe_log_file >= 0) {
         sceIoClose(probe_log_file);
         probe_log_file = -1;
