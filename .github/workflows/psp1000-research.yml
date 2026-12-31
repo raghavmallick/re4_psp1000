@@ -100,8 +100,12 @@ jobs:
           wget -qO PPSSPP.AppImage https://github.com/hrydgard/ppsspp/releases/download/v2.0.2/PPSSPP-v2.0.2-anylinux-x86_64.AppImage
           chmod +x PPSSPP.AppImage
           ./PPSSPP.AppImage --appimage-extract >/dev/null
-          HEADLESS="$(find squashfs-root -type f -name PPSSPPHeadless -print -quit)"
-          test -n "$HEADLESS" && test -x "$HEADLESS"
+          HEADLESS="$(find squashfs-root -name PPSSPPHeadless -print -quit)"
+          if [[ -z "$HEADLESS" || ! -x "$HEADLESS" ]]; then
+            echo "PPSSPPHeadless not found as an executable in the extracted AppImage"
+            find squashfs-root -iname '*ppsspp*' -ls | head -n 80
+            exit 1
+          fi
           echo "Found PPSSPPHeadless: $HEADLESS"
 
       - name: Boot the PSP memory probe in PPSSPP
@@ -113,8 +117,12 @@ jobs:
           printf '[SystemParam]\nPSPModel = 0\n' > psp1000.ini
           test -f artifact/port/devtest/memprobe/memprobe.elf
           set +e
-          HEADLESS="$(find squashfs-root -type f -name PPSSPPHeadless -print -quit)"
-          test -n "$HEADLESS" && test -x "$HEADLESS"
+          HEADLESS="$(find squashfs-root -name PPSSPPHeadless -print -quit)"
+          if [[ -z "$HEADLESS" || ! -x "$HEADLESS" ]]; then
+            echo "PPSSPPHeadless symlink/target is missing"
+            find squashfs-root -iname '*ppsspp*' -ls | head -n 80
+            exit 1
+          fi
           export LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib:$PWD/squashfs-root/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
           echo "Launching PPSSPPHeadless: $HEADLESS"
           "$HEADLESS" --graphics=software --timeout=15 \
