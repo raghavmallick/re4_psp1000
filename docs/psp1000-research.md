@@ -40,6 +40,20 @@ the PSP-1000. It reports:
 The program releases the test allocation and volatile-memory lock before displaying
 the final free-memory figure. It does not modify the console or install a plugin.
 
+## Optional upper-ARAM spill to Memory Stick
+
+Create an empty file named `aramdisk.txt` next to the game's EBOOT to enable the experimental
+disk-backed path. The sound allocator is below 7 MiB; the game's general ARAM free area
+starts at 8 MiB. With the switch present, writes to ARAM addresses from 8 to 16 MiB are
+stored in a temporary `aram.swap` file instead of allocating 64 KiB RAM pages. Reads use
+the same offsets, and unwritten file holes return zeros like untouched emulated ARAM.
+The file is removed on normal exit and truncated at the next start after a crash.
+
+This is deliberately opt-in. It can avoid several MiB of upper-ARAM RAM pages, but the
+actual saving depends on which pages the game touches. Memory Stick I/O can increase
+room-transition and event-load times. The audio allocation region stays RAM-backed.
+The log reports disk bytes and elapsed I/O time so the trade-off can be measured.
+
 ## Why the next changes must be measured
 
 The current code has a fixed-address GameCube memory window and 13 logical heaps.
