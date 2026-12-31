@@ -122,8 +122,21 @@ static void test_memstick_file(void)
         hole_ok = sceIoLseek32(fd, hole_offset, PSP_SEEK_SET) == (int)hole_offset;
     }
     if (hole_ok) {
-        int n = sceIoRead(fd, buffer, chunk);
-        hole_ok = n == (int)chunk;
+        u32 done = 0;
+        while (done < chunk) {
+            int n = sceIoRead(fd, buffer + done, chunk - done);
+            if (n < 0) {
+                hole_ok = 0;
+                break;
+            }
+            if (!n) {
+                break; /* mirror aram_disk_read(): EOF in an unwritten tail is zero-filled */
+            }
+            done += (u32)n;
+        }
+        if (done < chunk) {
+            memset(buffer + done, 0, chunk - done);
+        }
         for (u32 i = 0; hole_ok && i < chunk; i++) {
             u8 expected = i >= 4096 && i < 8192 ? 0xA5 : 0;
             if (buffer[i] != expected) {
