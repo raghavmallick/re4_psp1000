@@ -1,0 +1,131 @@
+name: PSP-1000 research baseline
+
+on:
+  push:
+    branches: [psp1000-research]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: psp1000-research
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    container: pspdev/pspdev:latest
+    steps:
+      - name: Install build and test tools
+        run: apk add --no-cache bash git make build-base python3 py3-numpy py3-scipy zip
+
+      - uses: actions/checkout@v4
+
+      - name: Record baseline revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/research
+          printf 'commit=%s\nbranch=%s\n' "$GITHUB_SHA" "$GITHUB_REF_NAME" > build/research/revision.txt
+          {
+            echo '--- source memory settings ---'
+            grep -nE 'RE4_LATE_KB|late_alloc\(|RE4_HEAP_KB|RUNTIME_KB|PSP_LARGE_MEMORY' \
+              port/glue/os.c port/pspsys/heap_kb.h port/tools/link.py
+          } > build/research/memory-inputs.txt
+
+      - name: Compile the game and link the PSP executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 port/tools/build.py -j "$(nproc)"
+          python3 port/tools/link.py 2>&1 | tee build/research/link.log
+          psp-size build/link/re4.elf | tee build/research/psp-size.txt
+          psp-nm -S --size-sort --radix=d build/link/re4.elf | tail -n 120 > build/research/largest-symbols.txt
+          cp build/link/stub/stub_cfg.h build/research/
+
+      - name: Run source checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m compileall -q port/tools
+          bash -n build.sh
+          python3 port/tools/checks/check_glue_guards.py
+          python3 port/tools/checks/check_skin_packets.py
+          python3 port/tools/checks/test_pair_t8.py
+          python3 port/tools/checks/test_unindex_rigid.py
+
+      - name: Build PSP hardware diagnostic PRXs
+        shell: bash
+        run: |
+          set -euo pipefail
+          make -C port/devtest/edram4
+          make -C port/devtest/mefw
+          make -C port/devtest/memprobe
+
+      - name: Package code-only baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="psp1000-research-${GITHUB_SHA::7}"
+          port/tools/release.sh "$V"
+          sha256sum "build/release/re4-psp-$V.zip" > build/research/SHA256SUMS
+          echo "Built code-only package: build/release/re4-psp-$V.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: re4-psp1000-baseline-${{ github.sha }}
+          path: |
+            build/release/re4-psp-psp1000-research-*.zip
+            port/devtest/memprobe/EBOOT.PBP
+            port/devtest/memprobe/memprobe.elf
+            build/research/*
+          if-no-files-found: error
+          retention-days: 30
+
+  ppsspp-smoke:
+    needs: baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: re4-psp1000-baseline-${{ github.sha }}
+          path: artifact
+
+      - name: Download PPSSPP 2.0.2 headless AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          wget -qO PPSSPP.AppImage https://github.com/hrydgard/ppsspp/releases/download/v2.0.2/PPSSPP-v2.0.2-anylinux-x86_64.AppImage
+          chmod +x PPSSPP.AppImage
+          ./PPSSPP.AppImage --appimage-extract >/dev/null
+          HEADLESS="$(find squashfs-root -type f -name PPSSPPHeadless -print -quit)"
+          test -n "$HEADLESS" && test -x "$HEADLESS"
+          printf '%s\n' "$HEADLESS" > ppsspp-headless-path.txt
+
+      - name: Boot the PSP memory probe in PPSSPP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p memstick/PSP/GAME/RE4MEM
+          touch memstick/PSP/GAME/RE4MEM/exitprobe.txt
+          printf '[SystemParam]\nPSPModel = 0\n' > psp1000.ini
+          test -f artifact/port/devtest/memprobe/memprobe.elf
+          set +e
+          HEADLESS="$(cat ppsspp-headless-path.txt)"
+          "$HEADLESS" --graphics=software --timeout=15 \
+            --appendconfig="$PWD/psp1000.ini" --memstick="$PWD/memstick" \
+            "$PWD/artifact/port/devtest/memprobe/memprobe.elf" \
+            2>&1 | tee ppsspp-memory-probe.log
+          result=${PIPESTATUS[0]}
+          set -e
+          if [ "$result" -ne 0 ]; then
+            echo "PPSSPPHeadless exited with $result"
+          fi
+          grep -F "RE4 probe: headless exit marker found" ppsspp-memory-probe.log
+          grep -F "RE4 probe: free=" ppsspp-memory-probe.log
+          grep -F "readback=PASS" ppsspp-memory-probe.log
+          grep -F "sparse_partial_page=PASS" ppsspp-memory-probe.log
+          FREE_KB="$(grep -oE 'free=[0-9]+' ppsspp-memory-probe.log | head -n1 | cut -d= -f2)"
+          test -n "$FREE_KB" && test "$FREE_KB" -lt 30000
+          echo "PPSSPP PSP-1000 partition: $FREE_KB KiB free"

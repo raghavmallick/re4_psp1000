@@ -12,6 +12,8 @@ void glue_log_flush(void);
 void glue_log_thread_start(void);
 void ge_store_init(void); /* port/glue/ge_store.c */
 void glue_volatile_release(void);
+void glue_aram_init(void);
+void glue_aram_close(void);
 extern char glue_root[128];
 
 PSP_MODULE_INFO("re4", 0, 1, 0);
@@ -36,6 +38,7 @@ static int game_thread(SceSize args, void *argp)
     int r = re4_game_main();
     glue_log("re4: re4_game_main returned %d\n", r);
     me_exit();
+    glue_aram_close();
     glue_log_flush();
     sceKernelExitGame();
     return 0;
@@ -47,6 +50,7 @@ void re4_exit(const char *why)
     glue_log_flush();
     glue_volatile_release();
     me_exit();
+    glue_aram_close();
     glue_log_flush();
     sceKernelExitGame();
 }
@@ -97,6 +101,7 @@ int main(int argc, char **argv)
              glue_root, (unsigned)(sceKernelTotalFreeMemSize() >> 10), (unsigned)(sceKernelMaxFreeMemSize() >> 10),
              scePowerGetCpuClockFrequency());
     glue_log_flush(); /* the first lines reach the card even if the boot freezes */
+    glue_aram_init(); /* optional aramdisk.txt: upper 8 MB ARAM backed by the Memory Stick */
     { /* memhold.txt: KB taken away, so PPSSPP (33555 KB free here) has no more than a PSP (28152 KB: 5403) */
         int glue_switch_text(const char *name, char *text, int size);
         char kb[16];
@@ -122,6 +127,7 @@ int main(int argc, char **argv)
     {
         int re4_bufs_init(void);
         if (!re4_bufs_init()) {
+            glue_aram_close();
             glue_log_flush();
             return 1;
         }
@@ -148,6 +154,7 @@ int main(int argc, char **argv)
                                       PSP_THREAD_ATTR_USER | PSP_THREAD_ATTR_VFPU, 0);
     if (th < 0) {
         glue_log("re4: cannot create the game thread (%08x)\n", th);
+        glue_aram_close();
         glue_log_flush();
         return 1;
     }
