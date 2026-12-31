@@ -38,6 +38,7 @@ static int game_thread(SceSize args, void *argp)
     int r = re4_game_main();
     glue_log("re4: re4_game_main returned %d\n", r);
     me_exit();
+    glue_aram_close();
     glue_log_flush();
     sceKernelExitGame();
     return 0;
